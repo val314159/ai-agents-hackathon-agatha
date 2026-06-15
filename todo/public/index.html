@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
+  <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+  <script src="https://unpkg.com/cytoscape-dagre@2.5.0/cytoscape-dagre.js"></script>
+</head>
+<body class="min-h-screen bg-zinc-100 text-zinc-950 antialiased">
+  <div class="min-h-screen lg:flex">
+    <aside id="taskEditor" class="border-b border-zinc-200 bg-white lg:min-h-screen lg:w-[24rem] lg:border-b-0 lg:border-r">
+      <div class="mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-6 lg:max-w-none">
+        <div>
+          <p class="text-xs font-semibold uppercase text-zinc-500">Postgres workflow</p>
+          <div class="mt-1 flex items-center justify-between gap-3">
+            <h1 class="text-3xl font-semibold text-zinc-950">Todo</h1>
+            <button id="reloadButton" type="button" title="Reload tasks" class="grid h-10 w-10 place-items-center rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-900">
+              <i data-lucide="refresh-cw" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <form id="taskForm" class="space-y-4">
+          <input id="editingId" type="hidden">
+          <div>
+            <label for="titleInput" class="text-sm font-medium text-zinc-800">Task</label>
+            <input id="titleInput" name="title" required maxlength="180" autocomplete="off" class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200" placeholder="Add something concrete">
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <div>
+              <label for="priorityInput" class="text-sm font-medium text-zinc-800">Priority</label>
+              <select id="priorityInput" name="priority" class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200">
+                <option value="high">High</option>
+                <option value="medium" selected>Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="dueInput" class="text-sm font-medium text-zinc-800">Due</label>
+              <input id="dueInput" name="due_at" type="date" class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200">
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-date-days="0" class="date-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Today</button>
+                <button type="button" data-date-days="1" class="date-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Tomorrow</button>
+                <button type="button" data-date-days="7" class="date-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Next week</button>
+                <button type="button" data-date-clear="true" class="date-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Clear</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="dueTimeInput" class="text-sm font-medium text-zinc-800">Time</label>
+              <input id="dueTimeInput" name="due_time" type="time" step="60" class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200">
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-time-value="09:00" class="time-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Morning</button>
+                <button type="button" data-time-value="12:00" class="time-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Noon</button>
+                <button type="button" data-time-value="17:00" class="time-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">5 PM</button>
+                <button type="button" data-time-clear="true" class="time-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Clear</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="durationInput" class="text-sm font-medium text-zinc-800">Duration</label>
+              <input id="durationInput" name="duration_minutes" type="number" min="0" step="5" inputmode="numeric" class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200" placeholder="Minutes">
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-duration-minutes="15" class="duration-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">15m</button>
+                <button type="button" data-duration-minutes="30" class="duration-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">30m</button>
+                <button type="button" data-duration-minutes="60" class="duration-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">1h</button>
+                <button type="button" data-duration-minutes="120" class="duration-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">2h</button>
+                <button type="button" data-duration-clear="true" class="duration-preset rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label for="dependencySearchInput" class="text-sm font-medium text-zinc-800">Blocked by</label>
+            <input id="dependencySearchInput" type="search" autocomplete="off" class="mt-1 h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200" placeholder="Search tasks">
+            <div id="dependencyList" class="mt-2 max-h-48 overflow-y-auto rounded-lg border border-zinc-200 bg-white"></div>
+          </div>
+
+          <div>
+            <label for="notesInput" class="text-sm font-medium text-zinc-800">Notes</label>
+            <textarea id="notesInput" name="notes" rows="4" maxlength="1200" class="mt-1 w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200" placeholder="Optional details"></textarea>
+          </div>
+
+          <div class="flex gap-2">
+            <button id="submitButton" type="submit" class="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-950 px-4 text-sm font-semibold text-white hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:ring-offset-2">
+              <i data-lucide="plus" class="h-4 w-4"></i>
+              <span>Add task</span>
+            </button>
+            <button id="cancelEditButton" type="button" hidden class="h-11 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-900">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </aside>
+
+    <main class="min-w-0 flex-1">
+      <div class="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
+        <div id="errorBox" hidden class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"></div>
+
+        <div class="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-2 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div class="inline-flex rounded-md bg-zinc-100 p-1" role="tablist" aria-label="Views">
+            <button type="button" data-view="tasks" class="view-tab inline-flex h-9 items-center gap-2 rounded px-3 text-sm font-semibold">
+              <i data-lucide="list-checks" class="h-4 w-4"></i>
+              <span>Tasks</span>
+            </button>
+            <button type="button" data-view="summary" class="view-tab inline-flex h-9 items-center gap-2 rounded px-3 text-sm font-semibold">
+              <i data-lucide="panel-top" class="h-4 w-4"></i>
+              <span>Summary</span>
+            </button>
+            <button type="button" data-view="graph" class="view-tab inline-flex h-9 items-center gap-2 rounded px-3 text-sm font-semibold">
+              <i data-lucide="git-fork" class="h-4 w-4"></i>
+              <span>Graph</span>
+            </button>
+          </div>
+          <div id="viewMetric" class="px-2 text-sm font-medium text-zinc-600"></div>
+        </div>
+
+        <section class="flex flex-col gap-3 border-b border-zinc-200 pb-4">
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_auto]">
+            <label class="relative block">
+              <span class="sr-only">Search tasks</span>
+              <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"></i>
+              <input id="searchInput" type="search" autocomplete="off" class="h-11 w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200" placeholder="Search tasks">
+            </label>
+            <select id="priorityFilter" class="h-11 rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200">
+              <option value="all">All priorities</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <select id="sortSelect" class="h-11 rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-200">
+              <option value="due">Sort by due date</option>
+              <option value="priority">Sort by priority</option>
+              <option value="created">Sort by newest</option>
+              <option value="title">Sort by title</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="inline-flex w-full rounded-lg border border-zinc-300 bg-white p-1 sm:w-auto" role="tablist" aria-label="Task filters">
+              <button type="button" data-filter="all" class="filter-tab h-9 flex-1 rounded-md px-3 text-sm font-medium sm:flex-none">All <span id="allCount" class="tabular-nums"></span></button>
+              <button type="button" data-filter="active" class="filter-tab h-9 flex-1 rounded-md px-3 text-sm font-medium sm:flex-none">Active <span id="activeCount" class="tabular-nums"></span></button>
+              <button type="button" data-filter="completed" class="filter-tab h-9 flex-1 rounded-md px-3 text-sm font-medium sm:flex-none">Done <span id="doneCount" class="tabular-nums"></span></button>
+            </div>
+
+            <button id="clearCompletedButton" type="button" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-900">
+              <i data-lucide="list-x" class="h-4 w-4"></i>
+              <span>Clear done</span>
+            </button>
+          </div>
+        </section>
+
+        <section id="tasksView">
+          <div id="summaryLine" class="mb-3 text-sm text-zinc-600"></div>
+          <ul id="taskList" class="grid gap-3"></ul>
+          <div id="emptyState" class="hidden min-h-[18rem] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white px-6 text-center">
+            <i data-lucide="clipboard-check" class="h-8 w-8 text-zinc-400"></i>
+            <h2 class="mt-3 text-lg font-semibold text-zinc-950">No tasks here</h2>
+            <p class="mt-1 max-w-sm text-sm text-zinc-600">Add a task to get started.</p>
+          </div>
+          <div id="noMatchState" class="hidden min-h-[18rem] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white px-6 text-center">
+            <i data-lucide="search-x" class="h-8 w-8 text-zinc-400"></i>
+            <h2 class="mt-3 text-lg font-semibold text-zinc-950">No matching tasks</h2>
+            <p class="mt-1 max-w-sm text-sm text-zinc-600">Clear filters or search to see tasks.</p>
+          </div>
+        </section>
+
+        <section id="summaryView" class="hidden">
+          <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div class="rounded-lg border border-red-200 bg-gradient-to-br from-red-50 to-white p-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wide text-red-800">Overdue</h2>
+                <i data-lucide="alarm-clock" class="h-4 w-4 text-red-700"></i>
+              </div>
+              <ul id="summaryOverdue" class="mt-3 grid gap-2"></ul>
+            </div>
+            <div class="rounded-lg border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wide text-amber-900">Today</h2>
+                <i data-lucide="sun" class="h-4 w-4 text-amber-700"></i>
+              </div>
+              <ul id="summaryToday" class="mt-3 grid gap-2"></ul>
+            </div>
+            <div class="rounded-lg border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wide text-sky-900">Upcoming</h2>
+                <i data-lucide="calendar-days" class="h-4 w-4 text-sky-700"></i>
+              </div>
+              <ul id="summaryUpcoming" class="mt-3 grid gap-2"></ul>
+            </div>
+            <div class="rounded-lg border border-zinc-200 bg-gradient-to-br from-zinc-50 to-white p-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wide text-zinc-700">No Date</h2>
+                <i data-lucide="inbox" class="h-4 w-4 text-zinc-500"></i>
+              </div>
+              <ul id="summaryNoDate" class="mt-3 grid gap-2"></ul>
+            </div>
+          </div>
+          <div id="summaryDoneBand" class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold uppercase tracking-wide text-emerald-900">Done</h2>
+              <i data-lucide="circle-check" class="h-4 w-4 text-emerald-700"></i>
+            </div>
+            <ul id="summaryDone" class="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3"></ul>
+          </div>
+          <div id="summaryDetail" class="mt-4 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm"></div>
+        </section>
+
+        <section id="graphView" class="hidden">
+          <div class="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-3 shadow-sm">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div class="flex flex-wrap gap-2">
+                <button id="graphNewTaskButton" type="button" class="inline-flex h-10 items-center gap-2 rounded-lg bg-zinc-950 px-3 text-sm font-semibold text-white hover:bg-zinc-800">
+                  <i data-lucide="plus" class="h-4 w-4"></i>
+                  <span>New task</span>
+                </button>
+                <button id="graphConnectButton" type="button" class="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50">
+                  <i data-lucide="move-up-right" class="h-4 w-4"></i>
+                  <span>Connect</span>
+                </button>
+                <button id="graphFitButton" type="button" class="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50">
+                  <i data-lucide="scan" class="h-4 w-4"></i>
+                  <span>Fit</span>
+                </button>
+                <button id="graphLayoutButton" type="button" class="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50">
+                  <i data-lucide="layout-dashboard" class="h-4 w-4"></i>
+                  <span>Layout LR</span>
+                </button>
+              </div>
+              <label class="inline-flex items-center gap-2 text-sm font-medium text-zinc-700">
+                <input id="graphHideDoneInput" type="checkbox" class="h-4 w-4 rounded border-zinc-300 text-zinc-950 focus:ring-zinc-900">
+                <span>Hide done</span>
+              </label>
+            </div>
+            <div id="graphStatus" class="hidden rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-800"></div>
+            <div id="graphCanvasWrap" class="relative">
+              <div id="graphCanvas" class="h-[34rem] min-h-[28rem] rounded-lg border border-zinc-200 bg-zinc-50"></div>
+              <textarea id="graphNodeOverlayInput" rows="2" class="hidden absolute z-20 box-border resize-none rounded-lg border-4 border-zinc-950 bg-white px-3 py-3 text-center text-xs font-bold leading-4 text-zinc-950 shadow-lg outline-none ring-2 ring-white"></textarea>
+              <input id="graphEdgeOverlayInput" class="hidden absolute z-10 h-6 rounded bg-white/95 px-1 text-center text-[10px] font-bold text-slate-700 shadow-sm outline-none">
+              <div id="graphConnectHandles" class="hidden">
+                <button type="button" data-side="top" title="Drag to connect" class="graph-connect-handle absolute z-20 h-3 w-3 rounded-full border border-white bg-zinc-950 shadow outline-none ring-1 ring-zinc-950"></button>
+                <button type="button" data-side="right" title="Drag to connect" class="graph-connect-handle absolute z-20 h-3 w-3 rounded-full border border-white bg-zinc-950 shadow outline-none ring-1 ring-zinc-950"></button>
+                <button type="button" data-side="bottom" title="Drag to connect" class="graph-connect-handle absolute z-20 h-3 w-3 rounded-full border border-white bg-zinc-950 shadow outline-none ring-1 ring-zinc-950"></button>
+                <button type="button" data-side="left" title="Drag to connect" class="graph-connect-handle absolute z-20 h-3 w-3 rounded-full border border-white bg-zinc-950 shadow outline-none ring-1 ring-zinc-950"></button>
+              </div>
+              <div id="graphConnectWire" class="hidden pointer-events-none absolute z-10 h-0.5 origin-left bg-zinc-950"></div>
+            </div>
+          </div>
+          <div id="graphDetail" class="mt-4 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="./todo_app.js?BUST_CACHE"></script>
+</body>
+</html>
